@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Japanese ↔ English Translator</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f4f5f7;
+      color: #333;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem;
+    }
+
+    h1 {
+      font-size: 1.75rem;
+      font-weight: 700;
+      color: #1a1a2e;
+      margin-bottom: 1.75rem;
+      text-align: center;
+    }
+
+    .translator-card {
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 2px 16px rgba(0, 0, 0, 0.08);
+      padding: 2rem;
+      width: 100%;
+      max-width: 900px;
+    }
+
+    .panels {
+      display: flex;
+      gap: 1.5rem;
+      align-items: stretch;
+    }
+
+    .panel {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .panel label {
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: #555;
+      letter-spacing: 0.02em;
+    }
+
+    .panel textarea {
+      width: 100%;
+      min-height: 200px;
+      resize: vertical;
+      border: 1.5px solid #dde1e7;
+      border-radius: 8px;
+      padding: 0.75rem 1rem;
+      font-size: 1rem;
+      line-height: 1.6;
+      color: #222;
+      background: #fafbfc;
+      transition: border-color 0.2s;
+      font-family: inherit;
+    }
+
+    .panel textarea:focus {
+      outline: none;
+      border-color: #3b82f6;
+      background: #fff;
+    }
+
+    .controls {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 0.75rem;
+      flex-shrink: 0;
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      border-radius: 8px;
+      padding: 0.65rem 1.1rem;
+      font-size: 0.9rem;
+      font-weight: 600;
+      background: #3b82f6;
+      color: #fff;
+      transition: background 0.2s, transform 0.1s, opacity 0.2s;
+      white-space: nowrap;
+    }
+
+    button:hover:not(:disabled) {
+      background: #2563eb;
+    }
+
+    button:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .status-bar {
+      margin-top: 1.25rem;
+      min-height: 1.5rem;
+      text-align: center;
+      font-size: 0.875rem;
+    }
+
+    .status-bar.loading {
+      color: #6b7280;
+    }
+
+    .status-bar.error {
+      color: #dc2626;
+    }
+
+    @media (max-width: 600px) {
+      h1 {
+        font-size: 1.3rem;
+      }
+
+      .translator-card {
+        padding: 1.25rem;
+      }
+
+      .panels {
+        flex-direction: column;
+        gap: 1rem;
+      }
+
+      .controls {
+        flex-direction: row;
+        justify-content: center;
+      }
+
+      button {
+        flex: 1;
+        font-size: 0.82rem;
+        padding: 0.6rem 0.5rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <h1>Japanese ↔ English Translator</h1>
+
+  <div class="translator-card">
+    <div class="panels">
+      <div class="panel">
+        <label for="ja-text">Japanese (日本語)</label>
+        <textarea id="ja-text" placeholder="日本語を入力してください…" lang="ja"></textarea>
+      </div>
+
+      <div class="controls">
+        <button id="btn-to-en" title="Translate to English">→ Translate to English</button>
+        <button id="btn-to-ja" title="Translate to Japanese">← Translate to Japanese</button>
+      </div>
+
+      <div class="panel">
+        <label for="en-text">English</label>
+        <textarea id="en-text" placeholder="Enter English text…" lang="en"></textarea>
+      </div>
+    </div>
+
+    <div id="status" class="status-bar" role="status" aria-live="polite"></div>
+  </div>
+
+  <script>
+    const jaTextarea = document.getElementById('ja-text');
+    const enTextarea = document.getElementById('en-text');
+    const btnToEn   = document.getElementById('btn-to-en');
+    const btnToJa   = document.getElementById('btn-to-ja');
+    const status    = document.getElementById('status');
+
+    function setLoading(loading) {
+      btnToEn.disabled = loading;
+      btnToJa.disabled = loading;
+      if (loading) {
+        status.textContent = '翻訳中... / Translating...';
+        status.className = 'status-bar loading';
+      } else {
+        status.textContent = '';
+        status.className = 'status-bar';
+      }
+    }
+
+    function showError(msg) {
+      status.textContent = msg;
+      status.className = 'status-bar error';
+    }
+
+    async function translate(text, sourceLang, targetLang) {
+      const url =
+        `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${sourceLang}|${targetLang}`;
+      const response = await fetch(url);
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const data = await response.json();
+      if (data.responseStatus !== 200) {
+        throw new Error(data.responseDetails || 'API error');
+      }
+      return data.responseData.translatedText;
+    }
+
+    btnToEn.addEventListener('click', async () => {
+      const text = jaTextarea.value.trim();
+      if (!text) {
+        showError('テキストを入力してください / Please enter some text');
+        return;
+      }
+      setLoading(true);
+      try {
+        const result = await translate(text, 'ja', 'en');
+        enTextarea.value = result;
+      } catch (err) {
+        showError('翻訳に失敗しました / Translation failed');
+        console.error(err);
+      } finally {
+        setLoading(false);
+      }
+    });
+
+    btnToJa.addEventListener('click', async () => {
+      const text = enTextarea.value.trim();
+      if (!text) {
+        showError('テキストを入力してください / Please enter some text');
+        return;
+      }
+      setLoading(true);
+      try {
+        const result = await translate(text, 'en', 'ja');
+        jaTextarea.value = result;
+      } catch (err) {
+        showError('翻訳に失敗しました / Translation failed');
+        console.error(err);
+      } finally {
+        setLoading(false);
+      }
+    });
+  </script>
+</body>
+</html>
